@@ -6,8 +6,9 @@ import { Input } from '@/components/ui/input';
 import { useGradientGenerator } from '@/hooks/useGradientGenerator';
 import { colorPresets } from '@/lib/constants';
 import { colorToParam } from '@/lib/utils';
-import { Download, RefreshCw, Plus, Trash2, Palette, Sparkles, Layers, Code, Zap } from 'lucide-react';
+import { Download, RefreshCw, Palette, Sparkles, Layers, Code, Zap, Settings2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import ColorWheelSelector from '@/components/ColorWheelSelector';
 
 export default function GradientGenerator() {
   const {
@@ -23,34 +24,37 @@ export default function GradientGenerator() {
     downloadGradient
   } = useGradientGenerator();
 
-  const [newColor, setNewColor] = useState('');
+  const [selectionMode, setSelectionMode] = useState<'free' | 'recommended'>('free');
   const [apiLinkCopied, setApiLinkCopied] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    // Ensure we have exactly 2 colors for the wheel mode initially
+    if (colors.length !== 2) {
+       setColors(colors.slice(0, 2).concat(colors.length < 2 ? ['#0000FF'] : [])); 
+    }
     generateGradient();
-  }, [generateGradient]);
+  }, [generateGradient]); // Removed colors dependency to avoid loop reset, but generateGradient depends on it.
+  // Actually, we shouldn't reset colors in useEffect if it causes loops.
+  // Better to do it once on mount or check length.
+  
+  useEffect(() => {
+    if (mounted && colors.length !== 2) {
+       // Force 2 colors if we drift (e.g. from presets)
+       // But presets might have more? If we want to support presets, we might need to adapt.
+       // The prompt implies a redesign to a 2-color wheel system.
+       // If a preset has 3 colors, we might just take the first 2 or show a warning?
+       // Let's just take the first 2 for now to be consistent with the design.
+       setColors(colors.slice(0, 2));
+    }
+  }, [colors, mounted, setColors]);
 
-  const handleColorChange = (index: number, color: string) => {
-    const newColors = [...colors];
-    newColors[index] = color;
+
+  const handleWheelColorChange = (newColors: string[]) => {
     setColors(newColors);
   };
 
-  const addColor = () => {
-    if (newColor && colors.length < 8) {
-      setColors([...colors, newColor]);
-      setNewColor('');
-    }
-  };
-
-  const removeColor = (index: number) => {
-    if (colors.length > 1) {
-      const newColors = colors.filter((_, i) => i !== index);
-      setColors(newColors);
-    }
-  };
 
   const applyPreset = (preset: typeof colorPresets[0]) => {
     setColors(preset.colors);
@@ -216,67 +220,62 @@ export default function GradientGenerator() {
                   <Palette className="w-5 h-5 text-primary" />
                   <h2 className="font-display font-semibold text-lg">Colors</h2>
                 </div>
-                <span className="text-xs font-mono bg-muted px-2 py-1 rounded-md text-muted-foreground">
-                  {colors.length}/8
-                </span>
+                
+                <div className="flex bg-muted p-1 rounded-lg">
+                  <button
+                    onClick={() => setSelectionMode('free')}
+                    className={cn(
+                      "px-3 py-1 text-xs font-medium rounded-md transition-all",
+                      selectionMode === 'free' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Free
+                  </button>
+                  <button
+                    onClick={() => setSelectionMode('recommended')}
+                    className={cn(
+                      "px-3 py-1 text-xs font-medium rounded-md transition-all",
+                      selectionMode === 'recommended' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Auto
+                  </button>
+                </div>
               </div>
               
-              <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
-                {colors.map((color, index) => (
-                  <div key={index} className="flex items-center gap-3 group">
-                    <div className="relative flex-shrink-0">
-                       <Input
-                        type="color"
-                        value={color}
-                        onChange={(e) => handleColorChange(index, e.target.value)}
-                        className="w-12 h-12 p-1 rounded-xl cursor-pointer border-2 hover:border-primary transition-colors"
-                      />
-                    </div>
-                    <Input
-                      type="text"
-                      value={color.toUpperCase()}
-                      onChange={(e) => handleColorChange(index, e.target.value)}
-                      className="font-mono text-sm tracking-wider uppercase"
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => removeColor(index)}
-                      disabled={colors.length <= 1}
-                      className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
+              <div className="flex flex-col items-center space-y-6 bg-card/50 rounded-xl p-4 border border-border/50">
+                 <ColorWheelSelector 
+                    colors={colors} 
+                    onChange={handleWheelColorChange} 
+                    mode={selectionMode}
+                 />
 
-               {colors.length < 8 && (
-                <div className="flex items-center gap-3 pt-2">
-                   <div className="relative flex-shrink-0">
-                      <Input
-                        type="color"
-                        value={newColor || '#000000'}
-                        onChange={(e) => setNewColor(e.target.value)}
-                         className="w-12 h-12 p-1 rounded-xl cursor-pointer border-2 border-dashed border-muted-foreground/30 hover:border-primary transition-colors"
-                      />
-                   </div>
-                   <Input
-                      type="text"
-                      placeholder="#000000"
-                      value={newColor.toUpperCase()}
-                      onChange={(e) => setNewColor(e.target.value)}
-                      className="font-mono text-sm tracking-wider uppercase"
-                    />
-                   <Button 
-                    onClick={addColor}
-                    disabled={!newColor}
-                    className="bg-secondary text-secondary-foreground hover:bg-secondary/80"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </Button>
-                </div>
-               )}
+                 <div className="grid grid-cols-2 gap-4 w-full">
+                    {colors.map((color, index) => (
+                      <div key={index} className="space-y-1.5">
+                        <label className="text-xs text-muted-foreground font-medium ml-1">
+                          {index === 0 ? 'Primary' : 'Secondary'}
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <div 
+                            className="w-8 h-8 rounded-lg border shadow-sm"
+                            style={{ backgroundColor: color }}
+                          />
+                          <Input
+                            type="text"
+                            value={color.toUpperCase()}
+                            onChange={(e) => {
+                               const newColors = [...colors];
+                               newColors[index] = e.target.value;
+                               setColors(newColors);
+                            }}
+                            className="font-mono text-xs h-8"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                 </div>
+              </div>
             </div>
 
             {/* Presets */}
