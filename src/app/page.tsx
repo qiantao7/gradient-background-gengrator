@@ -3,10 +3,12 @@
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ColorWheelSelector } from '@/components/color-wheel-selector';
 import { useGradientGenerator } from '@/hooks/useGradientGenerator';
 import { colorPresets } from '@/lib/constants';
 import { colorToParam } from '@/lib/utils';
-import { Download, RefreshCw, Plus, Trash2, Palette, Sparkles, Layers, Code, Zap } from 'lucide-react';
+import { normalizeHexColor, recommendGradientPair } from '@/lib/colorRecommendation';
+import { Download, RefreshCw, Palette, Sparkles, Layers, Code, Zap, WandSparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export default function GradientGenerator() {
@@ -23,7 +25,7 @@ export default function GradientGenerator() {
     downloadGradient
   } = useGradientGenerator();
 
-  const [newColor, setNewColor] = useState('');
+  const [selectionMode, setSelectionMode] = useState<'free' | 'recommended'>('free');
   const [apiLinkCopied, setApiLinkCopied] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -32,28 +34,37 @@ export default function GradientGenerator() {
     generateGradient();
   }, [generateGradient]);
 
-  const handleColorChange = (index: number, color: string) => {
-    const newColors = [...colors];
-    newColors[index] = color;
-    setColors(newColors);
+  const toTwoColors = (value: string[]): [string, string] => {
+    const fallback = recommendGradientPair('#5135FF');
+    const first = normalizeHexColor(value[0] ?? fallback[0], fallback[0]);
+    const secondRaw = value[1] ? normalizeHexColor(value[1], fallback[1]) : recommendGradientPair(first)[1];
+    return [first, secondRaw];
   };
 
-  const addColor = () => {
-    if (newColor && colors.length < 8) {
-      setColors([...colors, newColor]);
-      setNewColor('');
+  useEffect(() => {
+    const next = toTwoColors(colors);
+    if (colors.length !== 2 || colors[0] !== next[0] || colors[1] !== next[1]) {
+      setColors(next);
     }
-  };
-
-  const removeColor = (index: number) => {
-    if (colors.length > 1) {
-      const newColors = colors.filter((_, i) => i !== index);
-      setColors(newColors);
-    }
-  };
+  }, [colors, setColors]);
 
   const applyPreset = (preset: typeof colorPresets[0]) => {
-    setColors(preset.colors);
+    const presetColors = toTwoColors(preset.colors);
+    if (selectionMode === 'recommended') {
+      setColors(recommendGradientPair(presetColors[0]));
+      return;
+    }
+    setColors(presetColors);
+  };
+
+  const wheelColors = toTwoColors(colors);
+
+  const onWheelChange = (next: [string, string]) => {
+    if (selectionMode === 'recommended') {
+      setColors(recommendGradientPair(next[0]));
+      return;
+    }
+    setColors(next);
   };
 
   const generateApiLink = () => {
@@ -216,67 +227,72 @@ export default function GradientGenerator() {
                   <Palette className="w-5 h-5 text-primary" />
                   <h2 className="font-display font-semibold text-lg">Colors</h2>
                 </div>
-                <span className="text-xs font-mono bg-muted px-2 py-1 rounded-md text-muted-foreground">
-                  {colors.length}/8
-                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant={selectionMode === 'free' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setSelectionMode('free')}
+                    className="h-8"
+                  >
+                    Free
+                  </Button>
+                  <Button
+                    variant={selectionMode === 'recommended' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setSelectionMode('recommended')}
+                    className="h-8"
+                  >
+                    Recommended
+                  </Button>
+                </div>
               </div>
-              
-              <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
-                {colors.map((color, index) => (
-                  <div key={index} className="flex items-center gap-3 group">
-                    <div className="relative flex-shrink-0">
-                       <Input
-                        type="color"
-                        value={color}
-                        onChange={(e) => handleColorChange(index, e.target.value)}
-                        className="w-12 h-12 p-1 rounded-xl cursor-pointer border-2 hover:border-primary transition-colors"
-                      />
+
+              <div className="rounded-xl border border-border bg-card p-4 space-y-4">
+                <ColorWheelSelector
+                  colors={wheelColors}
+                  mode={selectionMode}
+                  onChange={onWheelChange}
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <label className="text-xs text-muted-foreground font-medium">Primary</label>
+                    <Input
+                      type="text"
+                      value={wheelColors[0]}
+                      onChange={(e) => {
+                        const first = normalizeHexColor(e.target.value, wheelColors[0]);
+                        if (selectionMode === 'recommended') {
+                          setColors(recommendGradientPair(first));
+                          return;
+                        }
+                        setColors([first, wheelColors[1]]);
+                      }}
+                      className="font-mono uppercase tracking-wider"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs text-muted-foreground font-medium">Secondary</label>
+                      {selectionMode === 'recommended' && <WandSparkles className="w-3.5 h-3.5 text-primary" />}
                     </div>
                     <Input
                       type="text"
-                      value={color.toUpperCase()}
-                      onChange={(e) => handleColorChange(index, e.target.value)}
-                      className="font-mono text-sm tracking-wider uppercase"
+                      value={wheelColors[1]}
+                      onChange={(e) => {
+                        const second = normalizeHexColor(e.target.value, wheelColors[1]);
+                        setColors([wheelColors[0], second]);
+                      }}
+                      disabled={selectionMode === 'recommended'}
+                      className="font-mono uppercase tracking-wider"
                     />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => removeColor(index)}
-                      disabled={colors.length <= 1}
-                      className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
                   </div>
-                ))}
-              </div>
-
-               {colors.length < 8 && (
-                <div className="flex items-center gap-3 pt-2">
-                   <div className="relative flex-shrink-0">
-                      <Input
-                        type="color"
-                        value={newColor || '#000000'}
-                        onChange={(e) => setNewColor(e.target.value)}
-                         className="w-12 h-12 p-1 rounded-xl cursor-pointer border-2 border-dashed border-muted-foreground/30 hover:border-primary transition-colors"
-                      />
-                   </div>
-                   <Input
-                      type="text"
-                      placeholder="#000000"
-                      value={newColor.toUpperCase()}
-                      onChange={(e) => setNewColor(e.target.value)}
-                      className="font-mono text-sm tracking-wider uppercase"
-                    />
-                   <Button 
-                    onClick={addColor}
-                    disabled={!newColor}
-                    className="bg-secondary text-secondary-foreground hover:bg-secondary/80"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </Button>
                 </div>
-               )}
+                <div className="text-xs text-muted-foreground">
+                  {selectionMode === 'recommended'
+                    ? '推荐模式使用 OKLCH 评分策略自动生成最佳副色。'
+                    : '自由模式可在同一个色轮上独立调整两种颜色。'}
+                </div>
+              </div>
             </div>
 
             {/* Presets */}

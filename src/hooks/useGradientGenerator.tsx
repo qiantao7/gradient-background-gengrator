@@ -1,9 +1,8 @@
 import { useState, useCallback } from 'react';
-import { generateRandomSVG } from '@/lib/services/gradientGenerator';
 import { colorToParam } from '@/lib/utils';
 
 export function useGradientGenerator() {
-  const [colors, setColors] = useState<string[]>(['#5135FF', '#FF5828', '#F69CFF', '#FFA50F']);
+  const [colors, setColors] = useState<string[]>(['#5135FF', '#FF5828']);
   const [width, setWidth] = useState(600);
   const [height, setHeight] = useState(400);
   const [svgContent, setSvgContent] = useState<string>('');
